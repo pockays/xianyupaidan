@@ -42,7 +42,7 @@
           <div v-for="(item, itemIdx) in cat.items" :key="itemIdx" class="item-row">
             <span class="item-index">{{ itemIdx + 1 }}</span>
             <div class="item-inputs">
-              <input v-model="item.linkUrl" placeholder="输入链接" :disabled="isReadOnly || isCurrent" class="form-input form-input-sm" @blur="checkExistingAutoAdd(catIdx, itemIdx)" />
+              <textarea v-model="item.linkUrl" placeholder="输入链接" :disabled="isReadOnly || isCurrent" class="form-textarea" rows="1" @blur="checkExistingAutoAdd(catIdx, itemIdx)" @input="autoResize($event)" />
               <textarea v-model="item.note" placeholder="备注" :disabled="isReadOnly || isCurrent" class="form-textarea" rows="1" @input="autoResize($event)" />
               <ImageUpload v-if="!isReadOnly && !isCurrent" :model-value="(item as any).imageUrls || []" @update:model-value="(v: any) => (item as any).imageUrls = v" @preview="(idx: any) => previewImages((item as any).imageUrls || [], idx)" />
             </div>
@@ -77,7 +77,7 @@
             <div v-for="(item, itemIdx) in cat.items" :key="itemIdx" class="item-row">
               <span class="item-index">{{ itemIdx + 1 }}</span>
               <div class="item-inputs">
-                <input v-model="item.linkUrl" placeholder="输入链接" class="form-input form-input-sm" @blur="checkAutoAddNew(catIdx, itemIdx)" />
+                <textarea v-model="item.linkUrl" placeholder="输入链接" class="form-textarea" rows="1" @blur="checkAutoAddNew(catIdx, itemIdx)" @input="autoResize($event)" />
                 <textarea v-model="item.note" placeholder="备注" class="form-textarea" rows="1" @input="autoResize($event)" />
                 <ImageUpload :model-value="(item as any).imageUrls || []" @update:model-value="(v: any) => (item as any).imageUrls = v" @preview="(idx: any) => previewImages((item as any).imageUrls || [], idx)" />
               </div>

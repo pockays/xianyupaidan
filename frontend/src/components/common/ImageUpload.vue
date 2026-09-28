@@ -3,6 +3,7 @@
     <div
       class="drop-zone"
       :class="{ dragging: isDragging }"
+      @mousedown.prevent
       @dragover.prevent="isDragging = true"
       @dragleave.prevent="isDragging = false"
       @drop.prevent="handleDrop"

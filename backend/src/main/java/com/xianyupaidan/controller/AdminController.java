@@ -73,6 +73,12 @@ public class AdminController {
         return Result.ok(orderService.createOrder(request));
     }
 
+    @PutMapping("/orders/{id}/full-sync")
+    public Result<?> fullSync(@PathVariable Long id, @RequestBody CreateOrderRequest request) {
+        orderService.fullSync(id, request);
+        return Result.ok();
+    }
+
     @DeleteMapping("/orders/{id}")
     public Result<?> deleteOrder(@PathVariable Long id) {
         orderService.deleteOrder(id);

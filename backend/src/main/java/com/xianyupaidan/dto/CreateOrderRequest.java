@@ -1,6 +1,7 @@
 package com.xianyupaidan.dto;
 
 import lombok.Data;
+import java.math.BigDecimal;
 import java.util.List;
 
 @Data
@@ -18,6 +19,8 @@ public class CreateOrderRequest {
             private String linkUrl;
             private String note;
             private String imageUrls;
+            private BigDecimal price;
+            private String status;
         }
     }
 }

@@ -60,8 +60,8 @@ public class OrderService {
                         item.setNote(itemData.getNote());
                         String imgs = itemData.getImageUrls();
                         item.setImageUrls(imgs != null && !imgs.isBlank() ? imgs : null);
-                        item.setPrice(BigDecimal.ZERO);
-                        item.setStatus("PENDING");
+                        item.setPrice(itemData.getPrice() != null ? itemData.getPrice() : BigDecimal.ZERO);
+                        item.setStatus(itemData.getStatus() != null && !itemData.getStatus().isBlank() ? itemData.getStatus() : "PENDING");
                         item.setSortOrder(itemOrder++);
                         orderItemMapper.insert(item);
                     }
@@ -125,8 +125,8 @@ public class OrderService {
                         item.setNote(itemData.getNote());
                         String imgs = itemData.getImageUrls();
                         item.setImageUrls(imgs != null && !imgs.isBlank() ? imgs : null);
-                        item.setPrice(BigDecimal.ZERO);
-                        item.setStatus("PENDING");
+                        item.setPrice(itemData.getPrice() != null ? itemData.getPrice() : BigDecimal.ZERO);
+                        item.setStatus(itemData.getStatus() != null && !itemData.getStatus().isBlank() ? itemData.getStatus() : "PENDING");
                         item.setSortOrder(itemOrder++);
                         orderItemMapper.insert(item);
                     }
@@ -228,13 +228,21 @@ public class OrderService {
             int catOrder = orderCategoryMapper.selectList(
                     new LambdaQueryWrapper<OrderCategory>().eq(OrderCategory::getOrderId, orderId)).size();
             for (CreateOrderRequest.CategoryData catData : request.getCategories()) {
-                OrderCategory category = new OrderCategory();
-                category.setOrderId(orderId);
-                category.setCategoryName(catData.getCategoryName());
-                category.setSortOrder(catOrder++);
-                orderCategoryMapper.insert(category);
+                // 查找已有同名分类，找到则复用
+                OrderCategory category = orderCategoryMapper.selectOne(
+                        new LambdaQueryWrapper<OrderCategory>()
+                                .eq(OrderCategory::getOrderId, orderId)
+                                .eq(OrderCategory::getCategoryName, catData.getCategoryName()));
+                if (category == null) {
+                    category = new OrderCategory();
+                    category.setOrderId(orderId);
+                    category.setCategoryName(catData.getCategoryName());
+                    category.setSortOrder(catOrder++);
+                    orderCategoryMapper.insert(category);
+                }
                 if (catData.getItems() != null) {
-                    int itemOrder = 0;
+                    int itemOrder = orderItemMapper.selectList(
+                            new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getCategoryId, category.getId())).size();
                     for (CreateOrderRequest.CategoryData.ItemData itemData : catData.getItems()) {
                         if (itemData.getLinkUrl() == null && itemData.getNote() == null) continue;
                         OrderItem item = new OrderItem();
@@ -243,8 +251,8 @@ public class OrderService {
                         item.setNote(itemData.getNote());
                         String imgs = itemData.getImageUrls();
                         item.setImageUrls(imgs != null && !imgs.isBlank() ? imgs : null);
-                        item.setPrice(BigDecimal.ZERO);
-                        item.setStatus("PENDING");
+                        item.setPrice(itemData.getPrice() != null ? itemData.getPrice() : BigDecimal.ZERO);
+                        item.setStatus(itemData.getStatus() != null && !itemData.getStatus().isBlank() ? itemData.getStatus() : "PENDING");
                         item.setSortOrder(itemOrder++);
                         orderItemMapper.insert(item);
                     }
@@ -307,6 +315,18 @@ public class OrderService {
             throw new IllegalArgumentException("只能删除等待中的排单");
         }
         deleteOrder(orderId);
+    }
+
+    @Transactional
+    public void fullSync(Long orderId, CreateOrderRequest request) {
+        List<OrderCategory> oldCats = orderCategoryMapper.selectList(
+                new LambdaQueryWrapper<OrderCategory>().eq(OrderCategory::getOrderId, orderId));
+        for (OrderCategory cat : oldCats) {
+            orderItemMapper.delete(new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getCategoryId, cat.getId()));
+            orderCategoryMapper.deleteById(cat.getId());
+        }
+        addCategoriesToOrder(orderId, request);
+        recalculateTotal(orderId);
     }
 
     @Transactional

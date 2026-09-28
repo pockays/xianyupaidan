@@ -75,6 +75,10 @@ export function getConfig() {
   return request.get<any, SystemConfig>('/admin/config')
 }
 
+export function fullSyncOrder(id: number, data: CreateOrderData) {
+  return request.put(`/admin/orders/${id}/full-sync`, data)
+}
+
 export function updateConfig(data: { orderEnabled?: number; announcement?: string }) {
   return request.put('/admin/config', data)
 }
