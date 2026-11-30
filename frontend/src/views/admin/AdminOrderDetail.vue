@@ -12,13 +12,18 @@
         <span class="price-label">总价</span>
         <span class="price-value">¥{{ computedTotal }}</span>
       </div>
+      <!-- 不加 @mousedown.prevent：这里正需要当前输入框失焦，价格才会 commit -->
+      <button class="btn-export" :disabled="!order || generating" @click="handleGenerateBill">
+        <span v-if="generating" class="spinner-dark"></span>
+        <span v-else>导出账单</span>
+      </button>
     </div>
 
     <div v-if="order" class="detail-body">
       <div class="meta-card">
         <div class="meta-item"><span class="meta-label">用户</span><span class="meta-value">{{ order.nickname }}</span></div>
         <div class="meta-item"><span class="meta-label">邮箱</span><span class="meta-value">{{ order.email || '未填写' }}</span></div>
-        <div class="meta-item"><span class="meta-label">时间</span><span class="meta-value">{{ order.createdAt?.substring(0, 16)?.replace('T', ' ') }}</span></div>
+        <div class="meta-item"><span class="meta-label">时间</span><span class="meta-value">{{ formatTime(order.createdAt) }}</span></div>
       </div>
 
       <!-- Existing categories -->
@@ -104,6 +109,8 @@ import type { OrderDetail, CategoryDetail } from '../../api/user'
 import request from '../../api/request'
 import type { PresetTag } from '../../api/admin'
 import { statusMap } from '../../utils'
+import { downloadBillPng } from '../../utils/billImage'
+import type { BillCategory, BillData } from '../../utils/billImage'
 import ImageLightbox from '../../components/common/ImageLightbox.vue'
 import ImageUpload from '../../components/common/ImageUpload.vue'
 
@@ -119,6 +126,7 @@ const newCategories = ref<NewCat[]>([])
 const presetTags = ref<PresetTag[]>([])
 const customTag = ref('')
 const saving = ref(false)
+const generating = ref(false)
 const lightboxVisible = ref(false)
 const lightboxImages = ref<string[]>([])
 const lightboxIndex = ref(0)
@@ -240,6 +248,65 @@ async function handleSave() {
   } catch { ElMessage.error('保存失败') }
   finally { saving.value = false }
 }
+
+// --- 导出账单图片 ---
+function formatTime(s?: string) { return s ? s.substring(0, 16).replace('T', ' ') : '' }
+function nowText() {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+function toBillData(): BillData {
+  const categories: BillCategory[] = []
+  let total = 0
+  let itemCount = 0
+
+  // 过滤口径必须和 handleSave 完全一致（分类看有没有非空项、单项用 isItemBlank），
+  // 否则账单上有的项点保存就没了，或者反过来
+  const push = (name: string, rows: any[]) => {
+    const items = rows.filter(r => !isItemBlank(r)).map((r, i) => ({
+      index: i + 1, // 过滤后重新编号，删过空行的分类才不会出现 1、3、4 这种断号
+      linkUrl: (r.linkUrl || '').trim(),
+      note: (r.note || '').trim(),
+      price: r.price || 0, // newCategories 的项没有 price/status 字段，要兜默认值
+      done: r.status === 'COMPLETED',
+    }))
+    if (!items.length) return
+    categories.push({ name, items })
+    itemCount += items.length
+    items.forEach(it => { total += it.price })
+  }
+
+  existingCategories.value.forEach(c => push(c.categoryName, c.items))
+  newCategories.value.forEach(c => push(c.categoryName, c.items))
+
+  return {
+    orderId: order.value?.id ?? orderId,
+    nickname: order.value?.nickname || '',
+    email: order.value?.email || '',
+    createdAtText: formatTime(order.value?.createdAt),
+    generatedAtText: nowText(),
+    statusText: statusMap[order.value?.status || '']?.text || order.value?.status || '',
+    categories,
+    total,
+    itemCount,
+  }
+}
+
+async function handleGenerateBill() {
+  // 价格输入框是 :value + @change，change 只在失焦/回车时触发。正常点击顺序碰巧能救回来，
+  // 这行把它明确掉：否则改完价格直接点导出，账单里会是旧值
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  if (!order.value) return
+  generating.value = true
+  try {
+    await downloadBillPng(toBillData())
+    ElMessage.success('账单已生成')
+  } catch (e: any) {
+    ElMessage.error(e?.message || '生成账单失败')
+  } finally { generating.value = false }
+}
 </script>
 
 <style scoped>
@@ -298,7 +365,11 @@ async function handleSave() {
 .btn-primary { padding: 10px 24px; border-radius: var(--radius-md); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; transition: all var(--transition-fast); font-family: var(--font-sans); display: flex; align-items: center; gap: var(--space-2); box-shadow: var(--shadow-sm); background: var(--color-primary); color: #FFF; border: none; }
 .btn-primary:hover { background: var(--color-primary-dark); box-shadow: var(--shadow-md); }
 .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-export { margin-left: var(--space-3); padding: 9px 18px; border-radius: var(--radius-md); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; transition: all var(--transition-fast); font-family: var(--font-sans); display: flex; align-items: center; gap: var(--space-2); background: var(--color-surface); color: var(--color-primary); border: 1px solid var(--color-primary); }
+.btn-export:hover:not(:disabled) { background: var(--color-primary-bg); }
+.btn-export:disabled { opacity: 0.5; cursor: not-allowed; }
 .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #FFF; border-radius: 50%; animation: spin 0.6s linear infinite; }
+.spinner-dark { width: 16px; height: 16px; border: 2px solid var(--color-primary-bg-hover); border-top-color: var(--color-primary); border-radius: 50%; animation: spin 0.6s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .cat-list-enter-active { transition: all var(--transition-base); }
 .cat-list-leave-active { transition: all var(--transition-fast); }
@@ -308,6 +379,7 @@ async function handleSave() {
 @media (max-width: 640px) {
   .detail-header { flex-direction: column; align-items: flex-start; gap: var(--space-3); }
   .total-price { margin-left: 0; }
+  .btn-export { margin-left: 0; }
   .meta-card { flex-direction: column; gap: var(--space-3); }
   .item-row { flex-wrap: wrap; }
   .item-content { flex-direction: column; gap: 2px; min-width: 0; }
